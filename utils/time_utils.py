@@ -1,169 +1,33 @@
-"""
-utils/time_utils.py - Утилиты для работы с временем и часовыми поясами
-"""
-
-from datetime import datetime, timedelta
-from typing import Optional, Union
+from datetime import datetime
 import pytz
-import logging
 
-logger = logging.getLogger(__name__)
-
-# Константы часовых поясов
 MOSCOW_TZ = pytz.timezone('Europe/Moscow')
 UTC_TZ = pytz.UTC
 
-class TimeManager:
-    """Класс для управления временем и часовыми поясами"""
-    
-    @staticmethod
-    def now() -> datetime:
-        """Текущее время в московском часовом поясе"""
-        return datetime.now(MOSCOW_TZ)
-    
-    @staticmethod
-    def now_utc() -> datetime:
-        """Текущее время в UTC"""
-        return datetime.now(UTC_TZ)
-    
-    @staticmethod
-    def parse_user_input(date_str: str, time_str: str = "23:59") -> datetime:
-        """
-        Парсит ввод пользователя в московское время
-        
-        Args:
-            date_str: Дата в формате "YYYY-MM-DD" или "DD.MM.YYYY"
-            time_str: Время в формате "HH:MM" (по умолчанию 23:59)
-        
-        Returns:
-            datetime в московском часовом поясе
-        """
+def now_moscow():
+    return datetime.now(MOSCOW_TZ)
+
+def utc_to_moscow(utc_dt):
+    if utc_dt.tzinfo is None:
+        utc_dt = UTC_TZ.localize(utc_dt)
+    return utc_dt.astimezone(MOSCOW_TZ)
+
+def moscow_to_utc_naive(moscow_dt):
+    if moscow_dt.tzinfo is None:
+        moscow_dt = MOSCOW_TZ.localize(moscow_dt)
+    utc_dt = moscow_dt.astimezone(UTC_TZ)
+    return utc_dt.replace(tzinfo=None)
+
+def parse_datetime_str(date_str, time_str="23:59"):
+    """Парсит строку даты в московское время, возвращает naive UTC"""
+    for fmt in ["%Y-%m-%d", "%d.%m.%Y", "%d.%m.%y"]:
         try:
-            # Пробуем разные форматы даты
-            for date_format in ["%Y-%m-%d", "%d.%m.%Y", "%d.%m.%y"]:
-                try:
-                    date_obj = datetime.strptime(date_str, date_format)
-                    break
-                except ValueError:
-                    continue
-            else:
-                raise ValueError(f"Неверный формат даты: {date_str}")
-            
-            # Парсим время
-            time_obj = datetime.strptime(time_str, "%H:%M")
-            
-            # Комбинируем дату и время
-            naive_dt = datetime.combine(date_obj.date(), time_obj.time())
-            
-            # Локализуем в московское время
-            return MOSCOW_TZ.localize(naive_dt)
-            
-        except Exception as e:
-            logger.error(f"Ошибка парсинга времени: {e}")
-            raise ValueError(f"Неверный формат времени. Используйте: ГГГГ-ММ-ДД ЧЧ:ММ")
-    
-    @staticmethod
-    def to_utc_for_db(moscow_dt: datetime) -> datetime:
-        """
-        Конвертирует московское время в UTC для сохранения в БД
-        
-        Args:
-            moscow_dt: datetime в московском часовом поясе
-        
-        Returns:
-            datetime в UTC (наивный, без часового пояса)
-        """
-        if moscow_dt.tzinfo is None:
-            # Если время наивное, считаем что это московское
-            moscow_dt = MOSCOW_TZ.localize(moscow_dt)
-        
-        utc_dt = moscow_dt.astimezone(UTC_TZ)
-        # Возвращаем наивное время (убираем часовой пояс для SQLite)
-        return utc_dt.replace(tzinfo=None)
-    
-    @staticmethod
-    def from_db_to_moscow(naive_dt: datetime) -> datetime:
-        """
-        Конвертирует наивное время из БД (предположительно UTC) в московское
-        
-        Args:
-            naive_dt: datetime из БД (без часового пояса)
-        
-        Returns:
-            datetime в московском часовом поясе
-        """
-        # Предполагаем, что время в БД хранится в UTC
-        utc_dt = UTC_TZ.localize(naive_dt)
-        return utc_dt.astimezone(MOSCOW_TZ)
-    
-    @staticmethod
-    def format_for_display(dt: datetime, include_seconds: bool = False) -> str:
-        """
-        Форматирует время для отображения пользователю
-        
-        Args:
-            dt: datetime для форматирования
-            include_seconds: Включать ли секунды
-        
-        Returns:
-            Строка в формате "дд.мм.гггг чч:мм"
-        """
-        if dt.tzinfo is None:
-            # Если время наивное, конвертируем в московское
-            dt = TimeManager.from_db_to_moscow(dt)
-        
-        format_str = "%d.%m.%Y %H:%M"
-        if include_seconds:
-            format_str = "%d.%m.%Y %H:%M:%S"
-        
-        return dt.strftime(format_str)
-    
-    @staticmethod
-    def format_time_left(time_left: timedelta) -> str:
-        """
-        Форматирует оставшееся время в читаемый вид
-        
-        Args:
-            time_left: timedelta
-        
-        Returns:
-            Строка вида "2 дня 5 часов" или "3 часа 15 минут"
-        """
-        total_seconds = int(time_left.total_seconds())
-        if total_seconds < 0:
-            return "ПРОСРОЧЕНО"
-        
-        days = total_seconds // 86400
-        hours = (total_seconds % 86400) // 3600
-        minutes = (total_seconds % 3600) // 60
-        
-        if days > 0:
-            return f"{days} дней {hours} часов"
-        elif hours > 0:
-            return f"{hours} часов {minutes} минут"
-        else:
-            return f"{minutes} минут"
-    
-    @staticmethod
-    def is_in_reminder_window(deadline_db, reminder_type):
-        """
-        Проверяет, находится ли дедлайн в окне для напоминания
-        deadline_db: datetime из базы данных (в UTC)
-        reminder_type: "week" или "day"
-        """
-        deadline_moscow = TimeManager.from_db_to_moscow(deadline_db)
-        now = TimeManager.now()
-        time_left = deadline_moscow - now
-        
-        if reminder_type == "week":
-            # Проверка за неделю (7 дней ± 6 часов, т.к. проверка каждые 6 часов)
-            target = timedelta(days=7)
-            window = timedelta(hours=6)  # Увеличили окно для проверки каждые 6 часов
-            return (target - window) <= time_left <= (target + window)
-        elif reminder_type == "day":
-            # Проверка за день (1 день ± 6 часов)
-            target = timedelta(days=1)
-            window = timedelta(hours=6)
-            return (target - window) <= time_left <= (target + window)
-        
-        return False
+            date_obj = datetime.strptime(date_str, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        raise ValueError("Неверный формат даты")
+    time_obj = datetime.strptime(time_str, "%H:%M")
+    naive_moscow = datetime.combine(date_obj.date(), time_obj.time())
+    return moscow_to_utc_naive(MOSCOW_TZ.localize(naive_moscow))
