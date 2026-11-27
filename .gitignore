@@ -1,0 +1,32 @@
+# ===== Секреты и окружение =====
+.env
+.env.*
+!.env.example
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+
+# ===== Локальная база данных =====
+deadlines.db
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== Логи =====
+*.log
+logs/
+
+# ===== ОС и IDE =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
